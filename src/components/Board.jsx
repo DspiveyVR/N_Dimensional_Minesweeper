@@ -4,8 +4,9 @@ import { useState } from "react";
 import { deepCopy } from './utils';
 
 const BOARD_SIDE = 4;
+const DIMENSIONS = 4;
 
-const findAdjacent = (squares, x, y) => {
+const findAdjacentInPlane = (squares, x, y) => {
   let adjacentBombsCount = 0;
   let adjacencyMatrix = [];
   for (let i = y - 1; i < y + 2; i++) {
@@ -20,25 +21,50 @@ const findAdjacent = (squares, x, y) => {
   return {adjacentBombs: adjacentBombsCount, adjacencyMatrix};
 };
 
-const getInitialSquares = () => {
+// coords is a list of coords following the form [..., y, x] so basically the reverse of regular coords.
+const findAdjacent = (squares, coords) => {
+  let adjacentBombsCount = 0;
+  let adjacencyMatrix = [];
+  if (coords[0]) {
+    if (coords.length !== 2) {
+      for (let i = coords[0] - 1; i < coords[0] + 2; i++) {
+        if (squares[i]) {
+          const adj = findAdjacent(squares[i], coords.slice(1));
+          adjacencyMatrix = [...adjacencyMatrix, ...adj.adjacencyMatrix];
+          adjacentBombsCount += adj.adjacentBombs;
+        }
+      }
+    } else {
+      return findAdjacentInPlane(squares, coords[1], coords[0]);
+    }
+  }
+
+  return {adjacentBombs: adjacentBombsCount, adjacencyMatrix};
+};
+
+const getPlane = () => {
   const getSquareRow = () => Array.from({ length: BOARD_SIDE }, () => 
-  { return {hasBomb: Math.random() <= 0.20, isHidden: true, adjacentCount: 0}; });
+  { return {hasBomb: Math.random() <= 0.10, isHidden: true, adjacentCount: 0}; });
   const initSquares = Array.from({length: BOARD_SIDE}, () => getSquareRow());
-  initSquares.forEach((row, y) => 
-    row.forEach((sq, x) => { sq.adjacentCount = findAdjacent(initSquares, x, y).adjacentBombs}));
+  // initSquares.forEach((row, y) => 
+  //   row.forEach((sq, x) => { sq.adjacentCount = findAdjacent(initSquares, x, y).adjacentBombs}));
 
   return initSquares;
 };
 
-// const getInitialSquares = () => {
-//   return Array.from({length: BOARD_SIDE}, () => getPlane());
-// };
+const getInitialSquares = dimensions => {
+  // const numPlanes = BOARD_SIDE ** (dimensions - 2);
+
+  return dimensions !== 2 
+    ? Array.from({length: BOARD_SIDE}, () => getInitialSquares(dimensions - 1))
+    : getPlane();
+};
 
 const Board = () => {
-  const [squares, setSquares] = useState(getInitialSquares());
+  const [squares, setSquares] = useState(getInitialSquares(DIMENSIONS));
   const [highlighted, setHighlighted] = useState([]);
 
-  const handleSetHighlighted = (x, y) => setHighlighted(findAdjacent(squares, x, y).adjacencyMatrix);
+  const handleSetHighlighted = coords => setHighlighted(findAdjacent(squares, coords).adjacencyMatrix);
 
   const clearSquareWithAdjacent = (x, y, newSquares) => {
     newSquares[y][x].isHidden = false;
@@ -72,7 +98,6 @@ const Board = () => {
         squares.map((row, y) => (
           <Grid key={y} container direction='row'>
             {row.map((s, x) => {
-              console.log(`${x}, ${y}`);
               return (
                 <Grid key={`${x}, ${y}`} onClick={() => handleSquareClick(x, y)}>
                   <Square 
