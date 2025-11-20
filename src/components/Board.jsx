@@ -1,83 +1,80 @@
 import { Grid } from "@mui/material";
 import Square from "./Square";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { deepCopy } from './utils';
 
 const BOARD_SIDE = 4;
 const DIMENSIONS = 4;
 
-const findAdjacentInPlane = (squares, x, y) => {
-  let adjacentBombsCount = 0;
-  let adjacencyMatrix = [];
-  for (let i = y - 1; i < y + 2; i++) {
-    for (let j = x - 1; j < x + 2; j++) {
-      if (squares[i] && squares[i][j]) {
-        adjacentBombsCount =  squares[i][j].hasBomb ? adjacentBombsCount + 1 : adjacentBombsCount;
-        adjacencyMatrix.push({ x: j, y: i });
-      }
-    }
-  }
-
-  return {adjacentBombs: adjacentBombsCount, adjacencyMatrix};
-};
-
-// coords is a list of coords following the form [..., y, x] so basically the reverse of regular coords.
 const findAdjacent = (squares, coords) => {
-  let adjacentBombsCount = 0;
+  let adjacentBombs = 0;
   let adjacencyMatrix = [];
-  if (coords[0]) {
-    if (coords.length !== 2) {
-      for (let i = coords[0] - 1; i < coords[0] + 2; i++) {
-        if (squares[i]) {
-          const adj = findAdjacent(squares[i], coords.slice(1));
-          adjacencyMatrix = [...adjacencyMatrix, ...adj.adjacencyMatrix];
-          adjacentBombsCount += adj.adjacentBombs;
+  for (let w = coords[3] - 1; w < coords[3] + 2; w++) {
+    for (let z = coords[2] - 1; z < coords[2] + 2; z++) {
+      for (let y = coords[1] - 1; y < coords[1] + 2; y++) {
+        for (let x = coords[0] - 1; x < coords[0] + 2; x++) {
+          adjacencyMatrix.push([x, y, z, w]);
+          try {
+            adjacentBombs = squares[w][z][y][x].hasBomb ? adjacentBombs + 1 : adjacentBombs;
+          } catch (error) { error;}
         }
       }
-    } else {
-      return findAdjacentInPlane(squares, coords[1], coords[0]);
     }
   }
-
-  return {adjacentBombs: adjacentBombsCount, adjacencyMatrix};
+  return {adjacentBombs, adjacencyMatrix};
 };
 
 const getPlane = () => {
   const getSquareRow = () => Array.from({ length: BOARD_SIDE }, () => 
-  { return {hasBomb: Math.random() <= 0.10, isHidden: true, adjacentCount: 0}; });
+  { return {hasBomb: Math.random() <= 0.02, isHidden: true, adjacentCount: 0}; });
   const initSquares = Array.from({length: BOARD_SIDE}, () => getSquareRow());
-  // initSquares.forEach((row, y) => 
-  //   row.forEach((sq, x) => { sq.adjacentCount = findAdjacent(initSquares, x, y).adjacentBombs}));
 
   return initSquares;
 };
 
-const getInitialSquares = dimensions => {
+const constructSquareArray = dimensions => {
   // const numPlanes = BOARD_SIDE ** (dimensions - 2);
-
   return dimensions !== 2 
-    ? Array.from({length: BOARD_SIDE}, () => getInitialSquares(dimensions - 1))
+    ? Array.from({length: DIMENSIONS}, () => constructSquareArray(dimensions - 1))
     : getPlane();
+
 };
 
+const getInitialSquares = dimensions => { 
+  const squares = constructSquareArray(dimensions);
+
+  squares.forEach((planeRow, i) => 
+    planeRow.forEach((plane, j) => 
+      plane.forEach((row, k) =>
+        row.forEach((sq, l) => 
+        { sq.adjacentCount = findAdjacent(squares, [l, k, j, i]).adjacentBombs}))));
+
+  return squares;
+}
+
 const Board = () => {
-  const [squares, setSquares] = useState(getInitialSquares(DIMENSIONS));
+  const [squares, setSquares] = useState(useMemo(() => getInitialSquares(DIMENSIONS), []));
   const [highlighted, setHighlighted] = useState([]);
 
-  const handleSetHighlighted = coords => setHighlighted(findAdjacent(squares, coords).adjacencyMatrix);
+  const handleSetHighlighted = coords => setHighlighted(() => findAdjacent(squares, coords).adjacencyMatrix);
 
-  const clearSquareWithAdjacent = (x, y, newSquares) => {
-    newSquares[y][x].isHidden = false;
+  const clearSquareWithAdjacent = (x, y, z, w, newSquares) => {
+    newSquares[w][z][y][x].isHidden = false;
 
-    if (newSquares[y][x].adjacentCount == 0) {
-      for (let i = y - 1; i < y + 2; i++) {
-        for (let j = x - 1; j < x + 2; j++) {
-          if (newSquares[i] && newSquares[i][j] && !newSquares[i][j].visited) {
-            newSquares[i][j].visited = true;
-            if (newSquares[i][j].adjacentCount == 0) {
-              clearSquareWithAdjacent(j, i, newSquares);
-            } else {
-              newSquares[i][j].isHidden = false;
+    if (newSquares[w][z][y][x].adjacentCount == 0) {
+
+      for (let i = w - 1; i < w + 2; i++) {
+        for (let j = z - 1; j < z + 2; j++) {
+          for (let k = y - 1; k < y + 2; k++) {
+            for (let l = x - 1; l < x + 2; l++) {
+              if (newSquares[i] && newSquares[i][j] && newSquares[i][j][k] && newSquares[i][j][k][l] && !newSquares[i][j][k][l].visited) {
+                newSquares[i][j][k][l].visited = true;
+                if (newSquares[i][j][k][l].adjacentCount == 0) {
+                  clearSquareWithAdjacent(l, k, j, i, newSquares);
+                } else {
+                  newSquares[i][j][k][l].isHidden = false;
+                }
+              }
             }
           }
         }
@@ -85,35 +82,41 @@ const Board = () => {
     }
   };
 
-  const handleSquareClick = (x, y) => {
-    const newSquares = deepCopy(squares).map(row => row.map(sq => { return { ...sq, visited: false }}));
-    clearSquareWithAdjacent(x, y, newSquares);
+  const handleSquareClick = (x, y, z, w) => {
+    const newSquares = deepCopy(squares).map(planeRow => planeRow.map(plane => plane.map(row => row.map(sq => { return { ...sq, visited: false }}))));
+    clearSquareWithAdjacent(x, y, z, w, newSquares);
 
     setSquares(newSquares);
   };
 
   return (
-    <Grid container direction='column'>
-      {
-        squares.map((row, y) => (
-          <Grid key={y} container direction='row'>
-            {row.map((s, x) => {
-              return (
-                <Grid key={`${x}, ${y}`} onClick={() => handleSquareClick(x, y)}>
-                  <Square 
-                    hasBomb={s.hasBomb} 
-                    isHidden={s.isHidden} 
-                    adjacentCount={s.adjacentCount} 
-                    onMouseEnter={() => handleSetHighlighted(x, y)}
-                    onMouseLeave={() => setHighlighted([])}
-                    highlighted={!!highlighted.find(c => c.x === x && c.y === y)}
-                  />
-                </ Grid>
-              )})}
-          </Grid >
-        ))
-      }
-    </Grid>
+    <>
+      {squares?.map((planeRow, w) => 
+        <Grid container key={crypto.randomUUID()} direction='row' padding='20px'>
+          {planeRow?.map((plane, z) => (
+            <Grid container key={crypto.randomUUID()} direction='column' padding='20px'>
+              {plane?.map((row, y) => (
+                <Grid key={crypto.randomUUID()} item container direction='row'>
+                  {row?.map((s, x) => {
+                    return (
+                      <Grid key={crypto.randomUUID()} onClick={() => handleSquareClick(x, y, z, w)}>
+                        <Square 
+                          hasBomb={s.hasBomb} 
+                          isHidden={s.isHidden} 
+                          adjacentCount={s.adjacentCount} 
+                          onMouseEnter={() => handleSetHighlighted([x, y, z, w])}
+                          onMouseLeave={() => setHighlighted([])}
+                          highlighted={!!highlighted.find(h => h[0] === x && h[1] === y && h[2] === z && h[3] === w)}
+                        />
+                      </ Grid>
+                    )})}
+                </Grid >
+              ))}
+            </Grid >
+          ))}
+        </Grid >
+      )}
+    </>
   );
 };
 
