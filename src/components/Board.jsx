@@ -3,7 +3,7 @@ import Square from "./Square";
 import { useMemo, useState } from "react";
 import { deepCopy } from './utils';
 
-const BOARD_SIDE = 4;
+const BOARD_SIDE = 8;
 const DIMENSIONS = 4;
 
 const findAdjacent = (squares, coords) => {
@@ -54,7 +54,11 @@ const getInitialSquares = dimensions => {
 
 const Board = () => {
   const [squares, setSquares] = useState(useMemo(() => getInitialSquares(DIMENSIONS), []));
-  const [highlighted, setHighlighted] = useState([]);
+  const [highlighted, setHighlighted] = useState([]); 
+  /*
+    state could just be the hovered square and then if highlighted could be determined based on the indices
+    being in range of the indices of the hovered one.
+  */
 
   const handleSetHighlighted = coords => setHighlighted(() => findAdjacent(squares, coords).adjacencyMatrix);
 
@@ -92,14 +96,14 @@ const Board = () => {
   return (
     <>
       {squares?.map((planeRow, w) => 
-        <Grid container key={crypto.randomUUID()} direction='row' padding='20px'>
+        <Grid container key={`${w}`} direction='row' padding='20px'>
           {planeRow?.map((plane, z) => (
-            <Grid container key={crypto.randomUUID()} direction='column' padding='20px'>
+            <Grid container key={`${w}, ${z}`} direction='column' padding='20px'>
               {plane?.map((row, y) => (
-                <Grid key={crypto.randomUUID()} item container direction='row'>
+                <Grid key={`${w}, ${z}, ${y}`} item container direction='row'>
                   {row?.map((s, x) => {
                     return (
-                      <Grid key={crypto.randomUUID()} onClick={() => handleSquareClick(x, y, z, w)}>
+                      <Grid key={`${w}, ${z}, ${y}, ${x}`} onClick={() => handleSquareClick(x, y, z, w)}>
                         <Square 
                           hasBomb={s.hasBomb} 
                           isHidden={s.isHidden} 
